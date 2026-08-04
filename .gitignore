@@ -1,0 +1,26 @@
+# Ambiente virtual — cada pessoa que clonar o repo cria o seu próprio,
+# não faz sentido versionar (são centenas de arquivos e binários)
+.venv/
+venv/
+env/
+
+# Cache do Python — arquivos compilados, gerados automaticamente
+# toda vez que você roda o código
+__pycache__/
+*.pyc
+*.pyo
+
+# Cache do pytest — gerado toda vez que você roda os testes
+.pytest_cache/
+
+# Configurações do PyCharm — específicas da sua máquina
+# (ex: caminho do interpretador, configurações de run que você não
+# necessariamente quer forçar em quem clonar o projeto)
+.idea/
+
+# Arquivos de sistema operacional
+.DS_Store
+Thumbs.db
+
+# Se algum dia usar variáveis de ambiente/segredos
+.env
