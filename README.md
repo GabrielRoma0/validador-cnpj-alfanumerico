@@ -1,99 +1,65 @@
-# Validador de CNPJ — Reforma Tributária (CNPJ Alfanumérico)
+# Validador de CNPJ alfanumérico
 
-Biblioteca Python + CLI que valida CNPJ nos dois formatos que vão coexistir no
-Brasil a partir de julho/2026:
+A partir de julho de 2026 o CNPJ pode ter letras (`12.ABC.345/01DE-35`), e validações do tipo `^\d{14}$` passam a recusar CNPJs válidos. Esta biblioteca Python valida os dois formatos com uma regra só.
 
-- **Modelo atual**: 14 dígitos numéricos (`99.999.999/9999-99`)
-- **Modelo alfanumérico** (Reforma Tributária): base e número de ordem podem
-  conter letras maiúsculas A-Z além de números (`12.ABC.345/01DE-35`)
-
-## Por que este projeto é relevante
-
-Toda empresa que valida CNPJ de clientes/fornecedores no cadastro (bancos,
-fintechs, ERPs, e-commerce, emissores de nota fiscal) precisa atualizar essa
-validação antes dos primeiros CNPJs alfanuméricos serem emitidos. Regex do
-tipo `^\d{14}$}` vai passar a rejeitar CNPJs válidos. Este projeto resolve
-esse problema de forma testada e documentada.
-
-## A decisão de design central
-
-O cálculo do dígito verificador (DV) **não mudou** com a reforma — só mudou
-quais caracteres podem aparecer na base do CNPJ. A Receita Federal definiu que
-o valor de cada caractere para o cálculo é `ord(caractere) - 48`:
-
-| Caractere | Valor         |
-|-----------|---------------|
-| `0`-`9`   | 0-9 (o próprio dígito) |
-| `A`-`Z`   | 17-42         |
-
-Como para dígitos esse valor coincide com o valor do próprio dígito, a
-fórmula nova **generaliza** a fórmula antiga em vez de substituí-la. Por isso
-a biblioteca tem **uma única função de cálculo de DV** (pesos cíclicos 2..9
-da direita para a esquerda, módulo 11) que valida os dois formatos — sem
-duplicar lógica em `if numerico / else alfanumerico`.
-
-A implementação foi conferida manualmente contra o exemplo oficial da nota
-técnica da reforma (`12.ABC.345/01DE-35`, somatórios 459 e 424) e está
-coberta por testes automatizados (`tests/test_core.py`).
-
-## Estrutura
+## Demo
 
 ```
-cnpj-reforma-tributaria/
-├── cnpj_validator/
-│   ├── __init__.py
-│   ├── core.py      # validação, cálculo de DV, formatação
-│   └── cli.py        # CLI com Rich
-├── tests/
-│   └── test_core.py
-├── requirements.txt
-└── README.md
+$ python -m cnpj_validator.cli "11.444.777/0001-61" "12.ABC.345/01DE-35" "11.222.333/0001-99"
+
+┏━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃ CNPJ informado     ┃ Formato      ┃ Status   ┃ Detalhe                                 ┃
+┡━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩
+│ 11.444.777/0001-61 │ numerico     │ VÁLIDO   │ 11.444.777/0001-61                      │
+│ 12.ABC.345/01DE-35 │ alfanumerico │ VÁLIDO   │ 12.ABC.345/01DE-35                      │
+│ 11.222.333/0001-99 │ -            │ INVÁLIDO │ Dígitos verificadores inválidos:        │
+│                    │              │          │ informado '99', calculado '81'.         │
+└────────────────────┴──────────────┴──────────┴─────────────────────────────────────────┘
 ```
 
-## Instalação
+A CLI sai com código `1` quando algum CNPJ da lista é inválido, então serve para barrar uma importação num pipeline.
+
+**Meu papel:** projeto individual: biblioteca, CLI e testes.
+
+## Stack e como rodar
+
+Python 3, [Rich](https://github.com/Textualize/rich) na CLI e pytest nos testes.
 
 ```bash
-python3 -m venv venv
-source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-## Uso como biblioteca
+```bash
+pytest -q
+```
+
+```bash
+python -m cnpj_validator.cli "12.ABC.345/01DE-35"
+```
+
+Também aceita um arquivo com um CNPJ por linha: `python -m cnpj_validator.cli --arquivo lista.txt`.
+
+Como biblioteca:
 
 ```python
-from cnpj_validator import validar_cnpj, formatar_cnpj
+from cnpj_validator import validar_cnpj
 
-resultado = validar_cnpj("12.ABC.345/01DE-35")
-print(resultado.valido)     # True
-print(resultado.formato)    # "alfanumerico"
-
-resultado = validar_cnpj("11.222.333/0001-99")
-print(resultado.valido)     # False
-print(resultado.motivo)     # explica o motivo da rejeição
+r = validar_cnpj("12.ABC.345/01DE-35")
+r.valido    # True
+r.formato   # "alfanumerico"
 ```
 
-## Uso via CLI
+## Como funciona
 
-```bash
-python -m cnpj_validator.cli "11.444.777/0001-61" "12.ABC.345/01DE-35"
-python -m cnpj_validator.cli --arquivo lista_de_cnpjs.txt
-```
+O cálculo do dígito verificador não mudou com a reforma; mudou só quais caracteres entram na base. Cada caractere vale `ord(c) - 48` (dígitos continuam valendo 0–9, letras de A a Z valem 17–42). Como essa fórmula coincide com a antiga para dígitos, há **uma única função de DV** (pesos 2 a 9 da direita para a esquerda, módulo 11) para os dois formatos, sem `if numérico / else alfanumérico`.
 
-A CLI imprime uma tabela colorida (Rich) e retorna exit code `1` se algum
-CNPJ da lista for inválido — útil para usar em pipelines de CI/importação de
-dados.
+## Resultado
 
-## Rodando os testes
+- 9 testes em `tests/test_core.py`, todos passando, incluindo o exemplo oficial da reforma (`12.ABC.345/01DE-35`, DV `35`).
+- Os testes também cobrem DV errado, tamanho inválido, letra minúscula (normalizada), sequência trivial (`00.000.000/0000-00`) e símbolo no lugar do DV.
 
-```bash
-pytest tests/ -v
-```
+## Limitações
 
-## Próximos passos (ideias de evolução)
-
-- Expor como API REST (FastAPI) para consumo por outros sistemas.
-- Endpoint de geração de CNPJs de teste (numéricos e alfanuméricos) para
-  ambientes de homologação — hoje ferramentas como `Faker` ainda não têm
-  suporte ao formato alfanumérico.
-- Cache/consulta cruzada com a API pública da Receita Federal para checar
-  situação cadastral, não só o formato matemático do CNPJ.
+- Confere só o formato e os dígitos verificadores. Não consulta a Receita Federal: um CNPJ "válido" aqui pode não existir ou estar inativo.
+- Não está publicado no PyPI (não há `pyproject.toml`); para usar em outro projeto, copie o pacote `cnpj_validator/`.
+- A CLI depende do Rich; a biblioteca em si (`core.py`) usa só a biblioteca padrão.
